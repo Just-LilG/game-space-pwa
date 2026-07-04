@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Game Space</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#030810">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Game Space">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800&family=Rubik:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --dock-w: 64px;
+    --bg: #030810;
+    --glass: rgba(13, 32, 48, 0.55);
+    --glass-hi: rgba(18, 44, 64, 0.72);
+    --cyan: #2BE7FF;
+    --green: #3CFFB0;
+    --line: rgba(60, 231, 255, 0.22);
+    --text: #EAF7FF;
+    --muted: #6D8CA3;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    background: var(--bg);
+    color:var(--text);
+    font-family:'Rubik', sans-serif;
+    min-height:100%;
+  }
+  .hud{ font-family:'Orbitron', sans-serif; }
+  .mono{ font-family:'JetBrains Mono', monospace; }
+  a{ color:inherit; text-decoration:none; }
+  button{ font-family:inherit; cursor:pointer; background:none; border:none; color:inherit; }
+  :focus-visible{ outline:2px solid var(--cyan); outline-offset:2px; }
+  .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+
+  /* faint technical grid + vignette across the whole page */
+  body::before{
+    content:"";
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      repeating-linear-gradient(0deg, rgba(43,231,255,0.035) 0px, rgba(43,231,255,0.035) 1px, transparent 1px, transparent 46px),
+      repeating-linear-gradient(90deg, rgba(43,231,255,0.035) 0px, rgba(43,231,255,0.035) 1px, transparent 1px, transparent 46px),
+      radial-gradient(ellipse at 50% 40%, transparent 50%, rgba(0,0,0,0.6) 100%);
+  }
+
+  /* ================= FIXED LEFT DOCK ================= */
+  .dock{
+    position:fixed; left:0; top:0; bottom:0; width:var(--dock-w);
+    padding: max(20px, env(safe-area-inset-top)) 0 max(16px, env(safe-area-inset-bottom));
+    padding-left: env(safe-area-inset-left);
+    border-right:1px solid var(--line);
+    background:linear-gradient(180deg, #071726, #030810);
+    display:flex; flex-direction:column; align-items:center; gap:26px;
+    z-index:20;
+  }
+  .dock-logo{
+    width:28px; height:28px; border-radius:8px;
+    background: conic-gradient(from 180deg, var(--cyan), var(--green), var(--cyan));
+    box-shadow: 0 0 16px rgba(43,231,255,0.55);
+    clip-path: polygon(20% 0%, 100% 0%, 100% 80%, 80% 100%, 0% 100%, 0% 20%);
+    flex-shrink:0;
+  }
+  .dock-nav{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .dock-item{
+    width:38px; height:38px; border-radius:10px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:15px; color:var(--muted);
+    transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+  }
+  .dock-item:hover{ background:var(--glass); color:var(--text); }
+  .dock-item.active{
+    background: rgba(43,231,255,0.14); color:var(--text);
+    box-shadow: inset 0 0 0 1px rgba(43,231,255,0.4);
+  }
+  .dock-divider{ width:20px; height:1px; background:var(--line); margin:6px 0; }
+  .dock-boost{ margin-top:auto; position:relative; width:42px; height:42px; border-radius:50%;
+    background: conic-gradient(var(--cyan) 0% 82%, rgba(255,255,255,0.1) 0);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow: 0 0 14px rgba(43,231,255,0.35);
+  }
+  .dock-boost::before{ content:""; position:absolute; inset:4px; border-radius:50%; background:#071726; }
+  .dock-boost span{ position:relative; font-size:10px; font-weight:700; font-family:'Orbitron',sans-serif; }
+
+  /* ================= FLOATING EDGE TOOLBAR ================= */
+  .edge-toolbar{
+    position:fixed; right:0; top:50%; transform:translateY(-50%);
+    padding: 12px 8px; padding-right: max(8px, env(safe-area-inset-right));
+    display:flex; flex-direction:column; align-items:center; gap:16px;
+    background: var(--glass-hi);
+    border:1px solid var(--line); border-right:none;
+    border-radius: 16px 0 0 16px;
+    box-shadow: -4px 0 24px rgba(0,0,0,0.4), 0 0 20px rgba(43,231,255,0.08);
+    z-index:20;
+  }
+  .edge-toolbar .handle{
+    width:16px; height:3px; border-radius:2px; background:var(--line); margin-bottom:2px;
+  }
+  .tool-btn{ font-size:14px; color:var(--cyan); width:22px; height:22px; display:flex; align-items:center; justify-content:center; }
+  .tool-btn:hover{ text-shadow: 0 0 10px var(--cyan); }
+  .tool-btn.rec{ color:var(--green); }
+
+  main{ margin-left:var(--dock-w); }
+
+  /* ================= STAGE (landscape HUD scene) ================= */
+  .stage{
+    position:relative;
+    min-height:100dvh; min-height:100vh;
+    overflow:hidden;
+    display:flex;
+    padding: max(14px, env(safe-area-inset-top)) clamp(46px,6vw,64px) 14px clamp(16px,3vw,32px);
+  }
+  .stage::before{
+    content:""; position:absolute; top:-12%; left:-6%; width:46%; height:60%;
+    background: radial-gradient(circle, rgba(43,231,255,0.2), transparent 70%);
+    filter: blur(50px); z-index:0;
+  }
+  .stage::after{
+    content:""; position:absolute; bottom:-18%; right:0%; width:50%; height:60%;
+    background: radial-gradient(circle, rgba(60,255,176,0.16), transparent 70%);
+    filter: blur(50px); z-index:0;
+  }
+  .stage-content{
+    position:relative; z-index:1;
+    width:100%;
+    display:flex; flex-direction:column;
+  }
+
+  .fps-pill{
+    position:absolute; top:14px; left:clamp(16px,3vw,32px);
+    font-size:10.5px; color:var(--green);
+    background:rgba(0,0,0,0.35); border:1px solid var(--line);
+    padding:4px 10px; border-radius:8px; z-index:2;
+    letter-spacing:.03em;
+  }
+  .fps-pill b{ color:var(--text); font-weight:600; }
+
+  .statusbar{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:14px; flex-wrap:wrap;
+    background:var(--glass);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding: clamp(6px,1.2dvh,10px) 18px;
+    backdrop-filter: blur(10px);
+    margin: 0 auto 12px;
+    width:100%;
+  }
+  .status-gauges{ display:flex; align-items:center; gap:clamp(10px,2vw,18px); }
+  .gauge{
+    position:relative;
+    width:clamp(32px,6dvh,40px); height:clamp(32px,6dvh,40px);
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .gauge-ring{ position:absolute; inset:0; border-radius:50%;
+    background: conic-gradient(var(--gc, var(--cyan)) calc(var(--gp,50)*1%), rgba(255,255,255,0.08) 0); }
+  .gauge-hole{ position:absolute; inset:4px; border-radius:50%; background:#081726; }
+  .gauge-val{ position:relative; font-size:clamp(8px,1.5dvh,9.5px); font-weight:700; font-family:'Orbitron',sans-serif; }
+  .gauge-tag{ position:absolute; bottom:-13px; left:50%; transform:translateX(-50%);
+    font-size:7.5px; color:var(--muted); letter-spacing:.05em; white-space:nowrap; }
+  .status-mid{ display:flex; align-items:center; gap:16px; font-size:11.5px; color:var(--muted); }
+  .status-mid b{ color:var(--text); font-weight:600; }
+  .status-right{ display:flex; align-items:center; gap:10px; }
+  .avatar-ring{ position:relative; width:32px; height:32px; border-radius:50%;
+    background: conic-gradient(var(--cyan) 0% 70%, rgba(255,255,255,0.1) 0);
+    display:flex; align-items:center; justify-content:center; }
+  .avatar-ring::before{ content:""; position:absolute; inset:3px; border-radius:50%;
+    background:linear-gradient(135deg,#123049,#0a1a28); }
+  .avatar-ring span{ position:relative; font-size:10.5px; font-weight:700; font-family:'Orbitron',sans-serif; }
+  .icon-btn{ width:32px; height:32px; border-radius:9px; border:1px solid var(--line);
+    background:var(--glass-hi); display:flex; align-items:center; justify-content:center;
+    font-size:12.5px; color:var(--cyan); }
+  .icon-btn:hover{ box-shadow: 0 0 12px rgba(43,231,255,0.4); }
+
+  .notice{ text-align:center; font-size:11.5px; color:var(--muted); margin: 2px 0 10px; }
+  .notice b{ color:var(--cyan); font-weight:500; }
+
+  /* ---- hero row: fills remaining vertical space, centers the card ---- */
+  .hero-row{
+    flex:1; min-height:0;
+    display:flex; align-items:center; justify-content:center;
+    gap: clamp(10px,2.5vw,30px);
+  }
+  .ghost-card{
+    flex-shrink:0;
+    width: clamp(96px,11vw,150px);
+    height: clamp(130px,30dvh,200px);
+    border-radius:16px;
+    background: linear-gradient(160deg, #0F2438, #071522);
+    border:1px solid var(--line);
+    opacity:.45;
+    display:flex; align-items:flex-end; padding:10px;
+  }
+  .ghost-card.left{ transform: rotate(-4deg); }
+  .ghost-card.right{ transform: rotate(4deg); }
+  .ghost-title{ font-size:10px; color:var(--muted); }
+
+  .hero-card-wrap{
+    position:relative;
+    width: clamp(300px,44vw,600px);
+    height: clamp(200px,52dvh,320px);
+    flex-shrink:1;
+  }
+  .hero-glow{
+    position:absolute; inset:-18px;
+    background: radial-gradient(ellipse at center, rgba(43,231,255,0.28), transparent 70%);
+    filter: blur(14px); z-index:-1;
+  }
+  .hero-card{
+    position:relative; width:100%; height:100%;
+    display:flex; flex-direction:column;
+    border-radius:22px;
+    clip-path: polygon(0 0, 74% 0, 74% 14%, 100% 14%, 100% 100%, 0 100%);
+    box-shadow: 0 0 0 1px rgba(60,231,255,0.4), 0 0 40px rgba(43,231,255,0.25), 0 20px 60px rgba(0,0,0,0.5);
+    overflow:hidden;
+  }
+  .hero-card::before{
+    content:""; position:absolute; inset:0; z-index:0;
+    background:
+      linear-gradient(180deg, transparent 30%, #081826 96%),
+      radial-gradient(ellipse at 30% 20%, rgba(43,231,255,0.18), transparent 55%),
+      linear-gradient(135deg, #1a3550, #0a1a28 70%);
+  }
+  .hero-art{ position:relative; z-index:1; flex:1.3; min-height:0; padding:10px 14px 0; display:flex; align-items:flex-start; justify-content:space-between; }
+  .badge{ font-size:9px; font-family:'Orbitron',sans-serif; letter-spacing:.06em;
+    background:rgba(0,0,0,0.4); padding:3px 8px; border-radius:6px; border:1px solid var(--line); }
+  .badge.trend{ color:var(--green); }
+  .badge.quality{ color:var(--cyan); }
+  .art-medallion{
+    position:absolute; left:16px; top:56.5%; transform:translateY(-50%);
+    width:50px; height:50px; border-radius:14px; z-index:2;
+    background: linear-gradient(135deg, var(--cyan), var(--green));
+    display:flex; align-items:center; justify-content:center;
+    color:#02141C; font-size:16px;
+    box-shadow: 0 6px 18px rgba(43,231,255,0.45), 0 0 0 4px #0a1a28;
+  }
+  .hero-body{ position:relative; z-index:1; flex:1; min-height:0;
+    padding: 14px clamp(14px,2vw,20px) clamp(10px,1.6dvh,16px);
+    display:flex; flex-direction:column; justify-content:space-between; }
+  .hero-heading{ margin-left:64px; }
+  .hero-title{ font-size:clamp(15px,2.6dvh,19px); font-weight:700; line-height:1.15; }
+  .hero-meta{ font-size:clamp(9.5px,1.6dvh,11px); color:var(--muted); margin-top:3px; }
+  .hero-chips{ display:flex; gap:8px; flex-wrap:wrap; }
+  .chip{ font-size:clamp(9.5px,1.6dvh,10.5px); color:var(--text); background:var(--glass-hi);
+    border:1px solid var(--line); padding:4px 9px; border-radius:8px; }
+  .hero-actions{ display:flex; align-items:center; justify-content:space-between; }
+  .btn-download{
+    background: linear-gradient(90deg, var(--cyan), var(--green));
+    color:#02141C; font-weight:700; font-size:clamp(11px,1.9dvh,13px);
+    padding: clamp(8px,1.6dvh,11px) clamp(18px,3vw,26px); border-radius:12px;
+    box-shadow: 0 0 20px rgba(43,231,255,0.45);
+    transition: transform .12s ease;
+  }
+  .btn-download:hover{ transform:translateY(-1px); }
+  .hero-time{ font-size:clamp(9.5px,1.6dvh,11px); color:var(--muted); font-family:'JetBrains Mono', monospace; }
+
+  /* ---- pedestal ---- */
+  .pedestal-block{ display:flex; flex-direction:column; align-items:center; flex-shrink:0; padding-top:6px; }
+  .pedestal-wrap{ position:relative; width:clamp(220px,32vw,420px); height:44px; }
+  .pedestal-ring{
+    position:absolute; left:50%; top:50%; width:112%; aspect-ratio:1/1; border-radius:50%;
+    border:1.5px dashed rgba(43,231,255,0.5);
+    transform: translate(-50%,-50%) scaleY(0.3);
+    animation: spin 11s linear infinite;
+  }
+  .pedestal{ position:absolute; inset:0; }
+  .pedestal::before, .pedestal::after{ content:""; position:absolute; left:50%; top:0; border-radius:50%; transform:translateX(-50%); }
+  .pedestal::before{ width:100%; height:100%;
+    background: radial-gradient(ellipse at center, rgba(43,231,255,0.35), transparent 70%);
+    box-shadow: 0 0 40px rgba(43,231,255,0.4); }
+  .pedestal::after{ width:66%; height:50%; top:10px;
+    background: linear-gradient(180deg, #12303F, #071522);
+    border:1px solid var(--line); }
+  @keyframes spin{ from{ transform: translate(-50%,-50%) scaleY(0.3) rotate(0deg); } to{ transform: translate(-50%,-50%) scaleY(0.3) rotate(360deg); } }
+
+  .brandmark{ margin-top:10px; display:flex; align-items:center; gap:12px;
+    font-family:'Orbitron', sans-serif; font-size:10.5px; letter-spacing:.28em; color:var(--muted); }
+  .brandmark span{ color:var(--cyan); }
+  .session{ letter-spacing:.05em; color:var(--green); }
+
+  .scroll-cue{
+    position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+    font-size:10px; color:var(--muted); letter-spacing:.1em;
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+  }
+  .scroll-cue:hover{ color:var(--cyan); }
+
+  /* ================= BELOW: library / discover / rail ================= */
+  .below-head{ padding: 30px clamp(16px,3vw,32px) 0; }
+  .eyebrow{ color:var(--muted); font-size:10.5px; letter-spacing:.16em; }
+  .below-head h2{ font-family:'Orbitron', sans-serif; font-size:19px; margin-top:6px; }
+
+  .below-grid{ display:grid; grid-template-columns: 1fr 300px; }
+  .below-main{ padding: 22px clamp(16px,3vw,32px) 60px; }
+  .section{ margin-bottom:34px; }
+  .section-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:16px; }
+  .section-title{ font-size:15px; font-weight:600; display:flex; align-items:center; gap:10px; }
+  .section-title .mono{ font-size:10.5px; color:var(--muted); font-weight:400; }
+  .section-link{ font-size:12px; color:var(--muted); }
+  .section-link:hover{ color:var(--cyan); }
+
+  .shelf{ display:grid; grid-template-columns: repeat(4, 1fr); gap:16px; }
+  .card{ position:relative; border-radius:16px; border:1px solid var(--line); background:var(--glass);
+    overflow:hidden; transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease; }
+  .card:hover{ transform:translateY(-3px); border-color: var(--cyan); box-shadow: 0 0 20px rgba(43,231,255,0.25); }
+  .card-art{ height:118px; background:linear-gradient(135deg, var(--art1, #12303F), var(--art2, #071522)); position:relative; }
+  .card-live{ position:absolute; top:8px; left:8px; font-size:9px; font-family:'Orbitron',sans-serif;
+    background:#000000aa; color:var(--green); padding:2px 6px; border-radius:5px; letter-spacing:.05em; }
+  .card-body{ padding:12px 14px 14px; }
+  .card-title{ font-size:13px; font-weight:600; margin-bottom:4px; }
+  .card-sub{ font-size:11px; color:var(--muted); font-family:'JetBrains Mono', monospace; display:flex; justify-content:space-between; }
+
+  .rail{ border-left:1px solid var(--line); padding:22px 20px 40px; display:flex; flex-direction:column; gap:22px; }
+  .rail-head{ display:flex; justify-content:space-between; align-items:center; }
+  .rail-title{ font-size:13px; font-weight:600; }
+  .rail-count{ font-family:'JetBrains Mono', monospace; font-size:11px; color:var(--green); }
+  .log{ display:flex; flex-direction:column; border-left:1px solid var(--line); padding-left:16px; gap:18px; margin-left:4px; }
+  .log-entry{ position:relative; }
+  .log-entry::before{ content:""; position:absolute; left:-20.5px; top:3px; width:8px; height:8px; border-radius:50%;
+    background:var(--muted); border:2px solid var(--bg); }
+  .log-entry.online::before{ background: var(--green); box-shadow: 0 0 8px rgba(60,255,176,0.7); animation: pulse 2s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.4;} }
+  .log-time{ font-family:'JetBrains Mono', monospace; font-size:10px; color:var(--muted); margin-bottom:3px; }
+  .log-text{ font-size:12.5px; line-height:1.5; }
+  .log-text .game{ color:var(--cyan); font-weight:500; }
+  .telemetry{ border:1px solid var(--line); border-radius:14px; padding:16px; background:var(--glass); }
+  .telemetry-title{ font-size:10.5px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; margin-bottom:12px; }
+  .telemetry-row{ display:flex; justify-content:space-between; font-size:12px; padding:6px 0; border-bottom:1px solid var(--line); }
+  .telemetry-row:last-child{ border-bottom:none; }
+  .telemetry-row .mono{ color:var(--green); }
+
+  @media (max-width: 900px){
+    .below-grid{ grid-template-columns:1fr; }
+    .rail{ border-left:none; border-top:1px solid var(--line); }
+  }
+  @media (max-width: 760px){
+    .ghost-card{ display:none; }
+  }
+  @media (max-width: 600px){
+    .status-mid, .fps-pill{ display:none; }
+    .shelf{ grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .log-entry.online::before, .pedestal-ring{ animation:none; }
+    .card, .btn-download{ transition:none; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- FIXED LEFT DOCK -->
+  <aside class="dock" aria-label="Primary navigation">
+    <div class="dock-logo" aria-hidden="true"></div>
+    <nav class="dock-nav">
+      <button class="dock-item active" title="Home" aria-label="Home"><span aria-hidden="true">◆</span></button>
+      <button class="dock-item" title="Library" aria-label="Library"><span aria-hidden="true">▣</span></button>
+      <button class="dock-item" title="Discover" aria-label="Discover"><span aria-hidden="true">✦</span></button>
+      <button class="dock-item" title="Friends" aria-label="Friends"><span aria-hidden="true">◈</span></button>
+      <div class="dock-divider" aria-hidden="true"></div>
+      <button class="dock-item" title="Co-op night" aria-label="Co-op night"><span aria-hidden="true">◐</span></button>
+      <button class="dock-item" title="Backlog" aria-label="Backlog"><span aria-hidden="true">◐</span></button>
+      <button class="dock-item" title="Wishlist" aria-label="Wishlist"><span aria-hidden="true">◐</span></button>
+    </nav>
+    <div class="dock-boost" title="System boost 82%"><span aria-hidden="true">82</span><span class="sr-only">System boost 82%</span></div>
+  </aside>
+
+  <!-- FLOATING EDGE TOOLBAR -->
+  <aside class="edge-toolbar" aria-label="Quick tools">
+    <span class="handle" aria-hidden="true"></span>
+    <button class="tool-btn" title="Screenshot" aria-label="Screenshot"><span aria-hidden="true">▢</span></button>
+    <button class="tool-btn rec" title="Record screen" aria-label="Record screen"><span aria-hidden="true">●</span></button>
+    <button class="tool-btn" title="Voice chat" aria-label="Voice chat"><span aria-hidden="true">◍</span></button>
+    <button class="tool-btn" title="Do not disturb" aria-label="Do not disturb"><span aria-hidden="true">☾</span></button>
+  </aside>
+
+  <main>
+    <!-- STAGE: landscape HUD scene -->
+    <section class="stage">
+      <div class="stage-content">
+
+        <div class="fps-pill mono"><b id="fpsVal">118</b> FPS &nbsp;·&nbsp; <b id="pingVal">21</b>ms</div>
+
+        <div class="statusbar">
+          <div class="status-gauges">
+            <div class="gauge" style="--gp:31; --gc:var(--cyan);">
+              <div class="gauge-ring"></div><div class="gauge-hole"></div>
+              <span class="gauge-val hud">31%</span><span class="gauge-tag">CPU</span>
+            </div>
+            <div class="gauge" style="--gp:61; --gc:var(--green);">
+              <div class="gauge-ring"></div><div class="gauge-hole"></div>
+              <span class="gauge-val hud">6.1G</span><span class="gauge-tag">RAM</span>
+            </div>
+            <div class="gauge" style="--gp:47; --gc:var(--cyan);">
+              <div class="gauge-ring"></div><div class="gauge-hole"></div>
+              <span class="gauge-val hud">34.7</span><span class="gauge-tag">GPU</span>
+            </div>
+            <div class="gauge" style="--gp:23; --gc:var(--green);">
+              <div class="gauge-ring"></div><div class="gauge-hole"></div>
+              <span class="gauge-val hud">23%</span><span class="gauge-tag">BATT</span>
+            </div>
+          </div>
+
+          <div class="status-mid">
+            <span>◐ <b>40.0°C</b></span>
+            <span>⚡ <b>13h 30m</b></span>
+            <span>▂▄▆ <b>Strong</b></span>
+          </div>
+
+          <div class="status-right">
+            <div class="avatar-ring" title="Level 12"><span>12</span></div>
+            <div class="icon-btn" title="Settings" aria-label="Settings">⚙</div>
+            <div class="icon-btn" title="Add" aria-label="Add">＋</div>
+          </div>
+        </div>
+
+        <div class="notice">System <b>adjusted to the best condition</b>. All boosts are active.</div>
+
+        <div class="hero-row">
+          <div class="ghost-card left"><div class="ghost-title">Cascade Drift</div></div>
+
+          <div class="hero-card-wrap">
+            <div class="hero-glow"></div>
+            <div class="hero-card">
+              <div class="hero-art">
+                <span class="badge trend hud">▲ TRENDING</span>
+                <span class="badge quality hud">4K ULTRA</span>
+                <div class="art-medallion" aria-hidden="true">▶</div>
+              </div>
+              <div class="hero-body">
+                <div class="hero-heading">
+                  <div class="hero-title">Voidrunner: Perihelion</div>
+                  <div class="hero-meta mono">★ 4.8 &nbsp;·&nbsp; 2.1M installs &nbsp;·&nbsp; 2.4 GB</div>
+                </div>
+                <div class="hero-chips">
+                  <span class="chip">Smart Frame Stabilizer</span>
+                  <span class="chip">Network Boost</span>
+                </div>
+                <div class="hero-actions">
+                  <span class="hero-time">Not installed</span>
+                  <button class="btn-download">Download</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ghost-card right"><div class="ghost-title">Static Choir</div></div>
+        </div>
+
+        <div class="pedestal-block">
+          <div class="pedestal-wrap">
+            <div class="pedestal-ring" aria-hidden="true"></div>
+            <div class="pedestal"></div>
+          </div>
+          <div class="brandmark">GAME <span>SPACE</span> TURBO <span class="mono session" id="sessionTime">00:00:00</span></div>
+        </div>
+
+        <a href="#library" class="scroll-cue mono"><span>LIBRARY</span><span aria-hidden="true">⌄</span></a>
+      </div>
+    </section>
+
+    <!-- BELOW: continued browsing -->
+    <div class="below" id="library">
+      <div class="below-head">
+        <div class="eyebrow mono">// SCROLL FOR MORE</div>
+        <h2>Your Library</h2>
+      </div>
+
+      <div class="below-grid">
+        <div class="below-main">
+          <section class="section">
+            <div class="section-head">
+              <div class="section-title">Jump back in <span class="mono">// 4 titles</span></div>
+              <a class="section-link" href="#">See all</a>
+            </div>
+            <div class="shelf">
+              <div class="card">
+                <div class="card-art" style="--art1:#1a3550; --art2:#081826;"><span class="card-live">LIVE</span></div>
+                <div class="card-body"><div class="card-title">Ashwake Protocol</div>
+                  <div class="card-sub"><span>Strategy</span><span>6.1 hrs</span></div></div>
+              </div>
+              <div class="card">
+                <div class="card-art" style="--art1:#123f3a; --art2:#071c1a;"></div>
+                <div class="card-body"><div class="card-title">Ferrous Skies</div>
+                  <div class="card-sub"><span>Flight</span><span>22 hrs</span></div></div>
+              </div>
+              <div class="card">
+                <div class="card-art" style="--art1:#2f2650; --art2:#120e28;"></div>
+                <div class="card-body"><div class="card-title">Hollow Bazaar</div>
+                  <div class="card-sub"><span>RPG</span><span>3.4 hrs</span></div></div>
+              </div>
+              <div class="card">
+                <div class="card-art" style="--art1:#123047; --art2:#06121e;"></div>
+                <div class="card-body"><div class="card-title">Nine Colonies</div>
+                  <div class="card-sub"><span>Sim</span><span>41 hrs</span></div></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-head">
+              <div class="section-title">Discover <span class="mono">// picked for you</span></div>
+              <a class="section-link" href="#">See all</a>
+            </div>
+            <div class="shelf">
+              <div class="card">
+                <div class="card-art" style="--art1:#3a1f50; --art2:#160b29;"></div>
+                <div class="card-body"><div class="card-title">Static Choir</div>
+                  <div class="card-sub"><span>Horror</span><span>New</span></div></div>
+              </div>
+              <div class="card">
+                <div class="card-art" style="--art1:#123a50; --art2:#06161e;"></div>
+                <div class="card-body"><div class="card-title">Cascade Drift</div>
+                  <div class="card-sub"><span>Racing</span><span>Demo</span></div></div>
+              </div>
+              <div class="card">
+                <div class="card-art" style="--art1:#3f1523; --art2:#1c060d;"></div>
+                <div class="card-body"><div class="card-title">Last Ledger</div>
+                  <div class="card-sub"><span>Puzzle</span><span>Free</span></div></div>
+              </div>
+              <div class="card">
+                <div class="card-art" style="--art1:#123f2a; --art2:#071c12;"></div>
+                <div class="card-body"><div class="card-title">Quietfall</div>
+                  <div class="card-sub"><span>Adventure</span><span>-20%</span></div></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="rail">
+          <div>
+            <div class="rail-head">
+              <div class="rail-title">Mission Log</div>
+              <div class="rail-count mono">3 ONLINE</div>
+            </div>
+            <div class="log" style="margin-top:16px;">
+              <div class="log-entry online">
+                <div class="log-time">NOW</div>
+                <div class="log-text"><b>Mira</b> is playing <span class="game">Nine Colonies</span></div>
+              </div>
+              <div class="log-entry online">
+                <div class="log-time">2 MIN AGO</div>
+                <div class="log-text"><b>Devon</b> unlocked "Perihelion" in <span class="game">Voidrunner</span></div>
+              </div>
+              <div class="log-entry online">
+                <div class="log-time">18 MIN AGO</div>
+                <div class="log-text"><b>Priya</b> sent a co-op invite &mdash; <span class="game">Ferrous Skies</span></div>
+              </div>
+              <div class="log-entry">
+                <div class="log-time">1 HR AGO</div>
+                <div class="log-text"><b>Sam</b> reached 100% in <span class="game">Hollow Bazaar</span></div>
+              </div>
+              <div class="log-entry">
+                <div class="log-time">YESTERDAY</div>
+                <div class="log-text"><b>Kai</b> added 2 titles to Wishlist</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="telemetry">
+            <div class="telemetry-title">This week</div>
+            <div class="telemetry-row"><span>Playtime</span><span class="mono">11.4 hrs</span></div>
+            <div class="telemetry-row"><span>Achievements</span><span class="mono">+7</span></div>
+            <div class="telemetry-row"><span>Sessions</span><span class="mono">9</span></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+<script>
+  (function(){
+    var start = Date.now();
+    var sessionEl = document.getElementById('sessionTime');
+    function pad(n){ return n < 10 ? '0' + n : '' + n; }
+    function tick(){
+      var diff = Math.floor((Date.now() - start) / 1000);
+      var h = Math.floor(diff / 3600), m = Math.floor((diff % 3600) / 60), s = diff % 60;
+      if (sessionEl) sessionEl.textContent = pad(h) + ':' + pad(m) + ':' + pad(s);
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    var fpsEl = document.getElementById('fpsVal');
+    var pingEl = document.getElementById('pingVal');
+    function jitter(){
+      if (fpsEl) fpsEl.textContent = 112 + Math.floor(Math.random() * 10);
+      if (pingEl) pingEl.textContent = 17 + Math.floor(Math.random() * 11);
+    }
+    setInterval(jitter, 1400);
+  })();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    });
+  }
+</script>
+
+</body>
+</html>
